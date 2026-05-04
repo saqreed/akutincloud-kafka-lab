@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  docker-compose-smoke-test:
+    name: Docker Compose smoke test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose file
+        run: docker compose config
+
+      - name: Build service images
+        run: |
+          docker build -t kafka-lab-api:${{ github.sha }} ./api-service
+          docker build -t kafka-lab-data:${{ github.sha }} ./data-service
+
+      - name: Start stack
+        run: docker compose up -d --build
+
+      - name: Wait for API health
+        run: |
+          for i in {1..30}; do
+            if curl -fsS http://localhost:18000/health; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Publish and read grade data
+        run: |
+          curl -fsS -X POST http://localhost:18000/grades \
+            -H "Content-Type: application/json" \
+            -d '{"student_name":"CI Student","group_name":"CI-01","subject":"Cloud Computing","grade":5}'
+
+          sleep 10
+
+          curl -fsS "http://localhost:18000/grades?student=CI"
+          curl -fsS http://localhost:18000/reports/top-students
+          curl -fsS http://localhost:18000/reports/subject-average
+          curl -fsS http://localhost:18000/reports/group-average
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

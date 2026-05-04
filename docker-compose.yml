@@ -1,0 +1,96 @@
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - kafka-lab
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "29092:29092"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    networks:
+      - kafka-lab
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-grades_db}
+      POSTGRES_USER: ${POSTGRES_USER:-grades_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grades_password}
+    volumes:
+      - grades-db-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grades_user -d grades_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - kafka-lab
+
+  data-service:
+    build:
+      context: ./data-service
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-grades_user}:${POSTGRES_PASSWORD:-grades_password}@postgres:5432/${POSTGRES_DB:-grades_db}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: student-grades
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3).read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - kafka-lab
+
+  api-service:
+    build:
+      context: ./api-service
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: student-grades
+      DATA_SERVICE_URL: http://data-service:8001
+    ports:
+      - "18000:8000"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      data-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:18000/health', timeout=3).read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - kafka-lab
+
+networks:
+  kafka-lab:
+    driver: bridge
+
+volumes:
+  grades-db-data:

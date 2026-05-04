@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Docker/local runtime
+.env
+*.log
+pgdata/
+
+# IDE/OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

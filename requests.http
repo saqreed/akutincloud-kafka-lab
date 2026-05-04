@@ -1,0 +1,36 @@
+### Health
+GET http://localhost:18000/health
+
+### Add grade: Ivan / Math
+POST http://localhost:18000/grades
+Content-Type: application/json
+
+{
+  "student_name": "Ivan Petrov",
+  "group_name": "IKBO-01",
+  "subject": "Math",
+  "grade": 5
+}
+
+### Add grade: Anna / Math
+POST http://localhost:18000/grades
+Content-Type: application/json
+
+{
+  "student_name": "Anna Smirnova",
+  "group_name": "IKBO-01",
+  "subject": "Math",
+  "grade": 4
+}
+
+### Search by student
+GET http://localhost:18000/grades?student=Ivan
+
+### Top students report
+GET http://localhost:18000/reports/top-students
+
+### Subject average report
+GET http://localhost:18000/reports/subject-average
+
+### Group average report
+GET http://localhost:18000/reports/group-average
